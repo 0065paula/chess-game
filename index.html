@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>国际象棋</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        h1 {
+            color: white;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+        
+        .game-info {
+            color: white;
+            margin-bottom: 20px;
+            font-size: 18px;
+        }
+        
+        .current-turn {
+            font-weight: bold;
+            padding: 5px 15px;
+            border-radius: 20px;
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .board-container {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+        
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 70px);
+            grid-template-rows: repeat(8, 70px);
+            border: 3px solid #333;
+        }
+        
+        .square {
+            width: 70px;
+            height: 70px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 50px;
+            cursor: pointer;
+            transition: all 0.2s;
+            user-select: none;
+        }
+        
+        .square.light {
+            background-color: #f0d9b5;
+        }
+        
+        .square.dark {
+            background-color: #b58863;
+        }
+        
+        .square:hover {
+            filter: brightness(1.1);
+        }
+        
+        .square.selected {
+            background-color: #7b61ff !important;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+        }
+        
+        .square.valid-move {
+            position: relative;
+        }
+        
+        .square.valid-move::after {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background: rgba(0,255,0,0.5);
+            border-radius: 50%;
+        }
+        
+        .square.valid-capture::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border: 4px solid rgba(255,0,0,0.6);
+            border-radius: 50%;
+            box-sizing: border-box;
+        }
+        
+        .piece {
+            cursor: grab;
+            transition: transform 0.1s;
+        }
+        
+        .piece:active {
+            cursor: grabbing;
+            transform: scale(1.1);
+        }
+        
+        .white-piece {
+            color: #fff;
+            text-shadow: 1px 1px 2px #000, -1px -1px 2px #000;
+        }
+        
+        .black-piece {
+            color: #000;
+            text-shadow: 1px 1px 2px #666;
+        }
+        
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+        }
+        
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+        
+        .btn-new {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .btn-new:hover {
+            background: #45a049;
+            transform: translateY(-2px);
+        }
+        
+        .btn-undo {
+            background: #ff9800;
+            color: white;
+        }
+        
+        .btn-undo:hover {
+            background: #e68900;
+            transform: translateY(-2px);
+        }
+        
+        .captured-pieces {
+            margin-top: 20px;
+            color: white;
+            text-align: center;
+        }
+        
+        .captured-section {
+            margin: 10px 0;
+            padding: 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+            min-height: 40px;
+        }
+        
+        .captured-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        
+        .captured-list {
+            font-size: 30px;
+        }
+        
+        .last-move {
+            background-color: rgba(255,255,0,0.4) !important;
+        }
+        
+        .check {
+            background-color: rgba(255,0,0,0.5) !important;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        
+        .modal-content {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            text-align: center;
+            box-shadow: 0 10px 50px rgba(0,0,0,0.5);
+        }
+        
+        .modal h2 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        
+        .modal button {
+            background: #667eea;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <h1>♔ 国际象棋 ♚</h1>
+    
+    <div class="game-info">
+        当前回合：<span class="current-turn" id="currentTurn">白方</span>
+    </div>
+    
+    <div class="board-container">
+        <div class="board" id="board"></div>
+    </div>
+    
+    <div class="captured-pieces">
+        <div class="captured-section">
+            <div class="captured-title">白方吃掉的棋子：</div>
+            <div class="captured-list" id="capturedByWhite"></div>
+        </div>
+        <div class="captured-section">
+            <div class="captured-title">黑方吃掉的棋子：</div>
+            <div class="captured-list" id="capturedByBlack"></div>
+        </div>
+    </div>
+    
+    <div class="controls">
+        <button class="btn-new" onclick="newGame()">新游戏</button>
+        <button class="btn-undo" onclick="undoMove()">悔棋</button>
+    </div>
+    
+    <div class="modal" id="gameOverModal">
+        <div class="modal-content">
+            <h2 id="gameOverText">游戏结束！</h2>
+            <button onclick="newGame()">再来一局</button>
+        </div>
+    </div>
+
+    <script>
+        // 棋子 Unicode 符号
+        const PIECES = {
+            white: {
+                king: '♔', queen: '♕', rook: '♖', 
+                bishop: '♗', knight: '♘', pawn: '♙'
+            },
+            black: {
+                king: '♚', queen: '♛', rook: '♜', 
+                bishop: '♝', knight: '♞', pawn: '♟'
+            }
+        };
+        
+        // 游戏状态
+        let board = [];
+        let currentPlayer = 'white';
+        let selectedSquare = null;
+        let validMoves = [];
+        let lastMove = null;
+        let capturedByWhite = [];
+        let capturedByBlack = [];
+        let moveHistory = [];
+        let whiteKingPos = {row: 7, col: 4};
+        let blackKingPos = {row: 0, col: 4};
+        
+        // 初始化棋盘
+        function initBoard() {
+            board = [
+                ['br', 'bn', 'bb', 'bq', 'bk', 'bb', 'bn', 'br'],
+                ['bp', 'bp', 'bp', 'bp', 'bp', 'bp', 'bp', 'bp'],
+                [null, null, null, null, null, null, null, null],
+                [null, null, null, null, null, null, null, null],
+                [null, null, null, null, null, null, null, null],
+                [null, null, null, null, null, null, null, null],
+                ['wp', 'wp', 'wp', 'wp', 'wp', 'wp', 'wp', 'wp'],
+                ['wr', 'wn', 'wb', 'wq', 'wk', 'wb', 'wn', 'wr']
+            ];
+            whiteKingPos = {row: 7, col: 4};
+            blackKingPos = {row: 0, col: 4};
+        }
+        
+        // 获取棋子显示
+        function getPieceDisplay(piece) {
+            if (!piece) return '';
+            const color = piece[0] === 'w' ? 'white' : 'black';
+            const type = piece[1];
+            const typeMap = {
+                'k': 'king', 'q': 'queen', 'r': 'rook', 
+                'b': 'bishop', 'n': 'knight', 'p': 'pawn'
+            };
+            return PIECES[color][typeMap[type]];
+        }
+        
+        // 获取棋子颜色
+        function getPieceColor(piece) {
+            if (!piece) return null;
+            return piece[0] === 'w' ? 'white' : 'black';
+        }
+        
+        // 渲染棋盘
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const square = document.createElement('div');
+                    square.className = 'square ' + ((row + col) % 2 === 0 ? 'light' : 'dark');
+                    square.dataset.row = row;
+                    square.dataset.col = col;
+                    
+                    // 添加高亮
+                    if (selectedSquare && selectedSquare.row === row && selectedSquare.col === col) {
+                        square.classList.add('selected');
+                    }
+                    if (lastMove && ((lastMove.from.row === row && lastMove.from.col === col) || 
+                                     (lastMove.to.row === row && lastMove.to.col === col))) {
+                        square.classList.add('last-move');
+                    }
+                    
+                    // 检查王是否被将军
+                    const piece = board[row][col];
+                    if (piece && piece[1] === 'k') {
+                        const kingColor = getPieceColor(piece);
+                        if (isInCheck(kingColor)) {
+                            square.classList.add('check');
+                        }
+                    }
+                    
+                    // 显示有效移动提示
+                    if (validMoves.some(m => m.row === row && m.col === col)) {
+                        if (board[row][col]) {
+                            square.classList.add('valid-capture');
+                        } else {
+                            square.classList.add('valid-move');
+                        }
+                    }
+                    
+                    // 显示棋子
+                    if (piece) {
+                        const pieceEl = document.createElement('span');
+                        pieceEl.className = 'piece ' + getPieceColor(piece) + '-piece';
+                        pieceEl.textContent = getPieceDisplay(piece);
+                        square.appendChild(pieceEl);
+                    }
+                    
+                    square.addEventListener('click', () => handleSquareClick(row, col));
+                    boardEl.appendChild(square);
+                }
+            }
+        }
+        
+        // 处理点击
+        function handleSquareClick(row, col) {
+            const piece = board[row][col];
+            
+            // 如果点击了有效移动位置
+            if (selectedSquare && validMoves.some(m => m.row === row && m.col === col)) {
+                makeMove(selectedSquare, {row, col});
+                return;
+            }
+            
+            // 如果点击了自己的棋子
+            if (piece && getPieceColor(piece) === currentPlayer) {
+                selectedSquare = {row, col};
+                validMoves = getValidMoves(row, col);
+                renderBoard();
+            } else {
+                selectedSquare = null;
+                validMoves = [];
+                renderBoard();
+            }
+        }
+        
+        // 获取有效移动
+        function getValidMoves(row, col) {
+            const piece = board[row][col];
+            if (!piece) return [];
+            
+            const color = getPieceColor(piece);
+            const type = piece[1];
+            let moves = [];
+            
+            switch(type) {
+                case 'p': // 兵
+                    moves = getPawnMoves(row, col, color);
+                    break;
+                case 'r': // 车
+                    moves = getRookMoves(row, col, color);
+                    break;
+                case 'n': // 马
+                    moves = getKnightMoves(row, col, color);
+                    break;
+                case 'b': // 象
+                    moves = getBishopMoves(row, col, color);
+                    break;
+                case 'q': // 后
+                    moves = getQueenMoves(row, col, color);
+                    break;
+                case 'k': // 王
+                    moves = getKingMoves(row, col, color);
+                    break;
+            }
+            
+            // 过滤掉会导致自己被将军的移动
+            return moves.filter(move => !wouldBeInCheck(color, {row, col}, move));
+        }
+        
+        // 兵的移动
+        function getPawnMoves(row, col, color) {
+            const moves = [];
+            const direction = color === 'white' ? -1 : 1;
+            const startRow = color === 'white' ? 6 : 1;
+            
+            // 向前一格
+            if (isValidPos(row + direction, col) && !board[row + direction][col]) {
+                moves.push({row: row + direction, col: col});
+                // 初始位置可以走两格
+                if (row === startRow && !board[row + 2 * direction][col]) {
+                    moves.push({row: row + 2 * direction, col: col});
+                }
+            }
+            
+            // 斜向吃子
+            for (let dc of [-1, 1]) {
+                const newCol = col + dc;
+                if (isValidPos(row + direction, newCol)) {
+                    const target = board[row + direction][newCol];
+                    if (target && getPieceColor(target) !== color) {
+                        moves.push({row: row + direction, col: newCol});
+                    }
+                }
+            }
+            
+            return moves;
+        }
+        
+        // 车的移动
+        function getRookMoves(row, col, color) {
+            return getSlidingMoves(row, col, color, [[0,1], [0,-1], [1,0], [-1,0]]);
+        }
+        
+        // 象的移动
+        function getBishopMoves(row, col, color) {
+            return getSlidingMoves(row, col, color, [[1,1], [1,-1], [-1,1], [-1,-1]]);
+        }
+        
+        // 后的移动
+        function getQueenMoves(row, col, color) {
+            return getSlidingMoves(row, col, color, [
+                [0,1], [0,-1], [1,0], [-1,0],
+                [1,1], [1,-1], [-1,1], [-1,-1]
+            ]);
+        }
+        
+        // 滑动棋子的通用移动逻辑
+        function getSlidingMoves(row, col, color, directions) {
+            const moves = [];
+            for (let [dr, dc] of directions) {
+                for (let i = 1; i < 8; i++) {
+                    const newRow = row + dr * i;
+                    const newCol = col + dc * i;
+                    if (!isValidPos(newRow, newCol)) break;
+                    
+                    const target = board[newRow][newCol];
+                    if (!target) {
+                        moves.push({row: newRow, col: newCol});
+                    } else {
+                        if (getPieceColor(target) !== color) {
+                            moves.push({row: newRow, col: newCol});
+                        }
+                        break;
+                    }
+                }
+            }
+            return moves;
+        }
+        
+        // 马的移动
+        function getKnightMoves(row, col, color) {
+            const moves = [];
+            const jumps = [
+                [-2,-1], [-2,1], [-1,-2], [-1,2],
+                [1,-2], [1,2], [2,-1], [2,1]
+            ];
+            for (let [dr, dc] of jumps) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                if (isValidPos(newRow, newCol)) {
+                    const target = board[newRow][newCol];
+                    if (!target || getPieceColor(target) !== color) {
+                        moves.push({row: newRow, col: newCol});
+                    }
+                }
+            }
+            return moves;
+        }
+        
+        // 王的移动
+        function getKingMoves(row, col, color) {
+            const moves = [];
+            for (let dr of [-1, 0, 1]) {
+                for (let dc of [-1, 0, 1]) {
+                    if (dr === 0 && dc === 0) continue;
+                    const newRow = row + dr;
+                    const newCol = col + dc;
+                    if (isValidPos(newRow, newCol)) {
+                        const target = board[newRow][newCol];
+                        if (!target || getPieceColor(target) !== color) {
+                            moves.push({row: newRow, col: newCol});
+                        }
+                    }
+                }
+            }
+            return moves;
+        }
+        
+        // 检查位置是否有效
+        function isValidPos(row, col) {
+            return row >= 0 && row < 8 && col >= 0 && col < 8;
+        }
+        
+        // 执行移动
+        function makeMove(from, to) {
+            const piece = board[from.row][from.col];
+            const captured = board[to.row][to.col];
+            
+            // 保存移动历史
+            moveHistory.push({
+                from: {...from},
+                to: {...to},
+                piece: piece,
+                captured: captured,
+                whiteKingPos: {...whiteKingPos},
+                blackKingPos: {...blackKingPos}
+            });
+            
+            // 处理吃子
+            if (captured) {
+                if (currentPlayer === 'white') {
+                    capturedByWhite.push(captured);
+                } else {
+                    capturedByBlack.push(captured);
+                }
+                updateCapturedDisplay();
+            }
+            
+            // 更新王的位置
+            if (piece[1] === 'k') {
+                if (currentPlayer === 'white') {
+                    whiteKingPos = {row: to.row, col: to.col};
+                } else {
+                    blackKingPos = {row: to.row, col: to.col};
+                }
+            }
+            
+            // 执行移动
+            board[to.row][to.col] = piece;
+            board[from.row][from.col] = null;
+            
+            // 兵升变（简化：自动变为后）
+            if (piece[1] === 'p' && (to.row === 0 || to.row === 7)) {
+                board[to.row][to.col] = piece[0] + 'q';
+            }
+            
+            lastMove = {from, to};
+            selectedSquare = null;
+            validMoves = [];
+            
+            // 切换玩家
+            currentPlayer = currentPlayer === 'white' ? 'black' : 'white';
+            document.getElementById('currentTurn').textContent = 
+                currentPlayer === 'white' ? '白方' : '黑方';
+            
+            renderBoard();
+            
+            // 检查游戏结束
+            checkGameEnd();
+        }
+        
+        // 悔棋
+        function undoMove() {
+            if (moveHistory.length === 0) return;
+            
+            const last = moveHistory.pop();
+            board[last.from.row][last.from.col] = last.piece;
+            board[last.to.row][last.to.col] = last.captured;
+            
+            // 恢复被吃掉的棋子
+            if (last.captured) {
+                if (getPieceColor(last.piece) === 'white') {
+                    capturedByWhite.pop();
+                } else {
+                    capturedByBlack.pop();
+                }
+                updateCapturedDisplay();
+            }
+            
+            // 恢复王的位置
+            whiteKingPos = last.whiteKingPos;
+            blackKingPos = last.blackKingPos;
+            
+            currentPlayer = getPieceColor(last.piece);
+            document.getElementById('currentTurn').textContent = 
+                currentPlayer === 'white' ? '白方' : '黑方';
+            
+            selectedSquare = null;
+            validMoves = [];
+            lastMove = moveHistory.length > 0 ? {
+                from: moveHistory[moveHistory.length-1].from,
+                to: moveHistory[moveHistory.length-1].to
+            } : null;
+            
+            renderBoard();
+        }
+        
+        // 更新被吃棋子显示
+        function updateCapturedDisplay() {
+            document.getElementById('capturedByWhite').textContent = 
+                capturedByWhite.map(getPieceDisplay).join(' ');
+            document.getElementById('capturedByBlack').textContent = 
+                capturedByBlack.map(getPieceDisplay).join(' ');
+        }
+        
+        // 检查王是否被将军
+        function isInCheck(color) {
+            const kingPos = color === 'white' ? whiteKingPos : blackKingPos;
+            const enemyColor = color === 'white' ? 'black' : 'white';
+            
+            // 检查所有敌方棋子是否能攻击到王
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const piece = board[row][col];
+                    if (piece && getPieceColor(piece) === enemyColor) {
+                        const attacks = getAttackingSquares(row, col);
+                        if (attacks.some(a => a.row === kingPos.row && a.col === kingPos.col)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        
+        // 检查移动后是否会被将军（用于过滤非法移动）
+        function wouldBeInCheck(color, from, to) {
+            const piece = board[from.row][from.col];
+            const captured = board[to.row][to.col];
+            
+            // 临时执行移动
+            board[to.row][to.col] = piece;
+            board[from.row][from.col] = null;
+            
+            // 更新王的位置（如果是王移动）
+            let originalKingPos;
+            if (piece[1] === 'k') {
+                originalKingPos = color === 'white' ? {...whiteKingPos} : {...blackKingPos};
+                if (color === 'white') whiteKingPos = {...to};
+                else blackKingPos = {...to};
+            }
+            
+            // 检查是否被将军
+            const inCheck = isInCheck(color);
+            
+            // 恢复棋盘
+            board[from.row][from.col] = piece;
+            board[to.row][to.col] = captured;
+            
+            // 恢复王的位置
+            if (piece[1] === 'k') {
+                if (color === 'white') whiteKingPos = originalKingPos;
+                else blackKingPos = originalKingPos;
+            }
+            
+            return inCheck;
+        }
+        
+        // 获取棋子能攻击的所有位置（简化版，不考虑将军限制）
+        function getAttackingSquares(row, col) {
+            const piece = board[row][col];
+            if (!piece) return [];
+            
+            const color = getPieceColor(piece);
+            const type = piece[1];
+            
+            switch(type) {
+                case 'p':
+                    const dir = color === 'white' ? -1 : 1;
+                    return [
+                        {row: row + dir, col: col - 1},
+                        {row: row + dir, col: col + 1}
+                    ].filter(p => isValidPos(p.row, p.col));
+                case 'r':
+                    return getRookMoves(row, col, color);
+                case 'n':
+                    return getKnightMoves(row, col, color);
+                case 'b':
+                    return getBishopMoves(row, col, color);
+                case 'q':
+                    return getQueenMoves(row, col, color);
+                case 'k':
+                    return getKingMoves(row, col, color);
+            }
+            return [];
+        }
+        
+        // 检查游戏是否结束
+        function checkGameEnd() {
+            // 检查当前玩家是否有任何合法移动
+            let hasValidMove = false;
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const piece = board[row][col];
+                    if (piece && getPieceColor(piece) === currentPlayer) {
+                        if (getValidMoves(row, col).length > 0) {
+                            hasValidMove = true;
+                            break;
+                        }
+                    }
+                }
+                if (hasValidMove) break;
+            }
+            
+            if (!hasValidMove) {
+                const inCheck = isInCheck(currentPlayer);
+                const winner = currentPlayer === 'white' ? '黑方' : '白方';
+                const message = inCheck ? `将死！${winner}胜利！` : '和棋！逼和！';
+                showGameOver(message);
+            }
+        }
+        
+        // 显示游戏结束
+        function showGameOver(message) {
+            document.getElementById('gameOverText').textContent = message;
+            document.getElementById('gameOverModal').style.display = 'flex';
+        }
+        
+        // 新游戏
+        function newGame() {
+            initBoard();
+            currentPlayer = 'white';
+            selectedSquare = null;
+            validMoves = [];
+            lastMove = null;
+            capturedByWhite = [];
+            capturedByBlack = [];
+            moveHistory = [];
+            document.getElementById('currentTurn').textContent = '白方';
+            document.getElementById('capturedByWhite').textContent = '';
+            document.getElementById('capturedByBlack').textContent = '';
+            document.getElementById('gameOverModal').style.display = 'none';
+            renderBoard();
+        }
+        
+        // 初始化
+        initBoard();
+        renderBoard();
+    </script>
+</body>
+</html>
